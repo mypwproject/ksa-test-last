@@ -17,27 +17,26 @@ const App = () => {
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
 
   useEffect(() => {
-    // Set RTL/LTR based on language
-    document.documentElement.dir = i18n.language === 'ar' ? 'rtl' : 'ltr';
-    document.documentElement.lang = i18n.language;
-    
-    // Apply theme
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-    
     // Load saved preferences
     const savedTheme = localStorage.getItem('ksatest-theme') as 'light' | 'dark';
     const savedLang = localStorage.getItem('ksatest-language');
-    
+
     if (savedTheme) setTheme(savedTheme);
     if (savedLang) i18n.changeLanguage(savedLang);
-    
+
     // Register service worker
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js')
         .then(() => console.log('SW registered'))
         .catch(() => console.log('SW registration failed'));
     }
-  }, [i18n, theme]);
+  }, [i18n]);
+
+  useEffect(() => {
+    document.documentElement.dir = i18n.language === 'ar' ? 'rtl' : 'ltr';
+    document.documentElement.lang = i18n.language;
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+  }, [i18n.language, theme]);
 
   return (
     <div className={theme}>

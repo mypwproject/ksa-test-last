@@ -50,49 +50,123 @@ const BACKUP_TEST_FILES = {
 class SpeedTestService {
   private abortController: AbortController | null = null;
 
+  private async fetchJsonWithTimeout<T>(url: string, timeoutMs = 5000, init: RequestInit = {}): Promise<T> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+    const response = await fetch(url, {
+      ...init,
+      signal: controller.signal,
+      cache: 'no-cache'
+    });
+
+    clearTimeout(timeoutId);
+    return response.json() as Promise<T>;
+  }
+
+  private buildLocation(city?: string, region?: string, country?: string): string {
+    const parts = [city, region, country].filter(Boolean);
+    return parts.length > 0 ? parts.join(', ') : 'Unknown location';
+  }
+
   async getServerInfo(): Promise<ServerInfo> {
-    try {
-      // Create timeout controller
-      const timeoutController = new AbortController();
-      const timeoutId = setTimeout(() => timeoutController.abort(), 5000);
-      
-      const response = await fetch('https://ipapi.co/json/', { 
-        signal: timeoutController.signal
-      });
-      
-      clearTimeout(timeoutId);
-      const data = await response.json();
-      
-      // Prefer IPv4 over IPv6
-      let ipAddress = data.ip;
-      if (data.ip && data.ip.includes(':')) {
-        // This is IPv6, try to get IPv4 instead
-        try {
-          const ipv4Response = await fetch('https://api.ipify.org?format=json');
-          const ipv4Data = await ipv4Response.json();
-          if (ipv4Data.ip && !ipv4Data.ip.includes(':')) {
-            ipAddress = ipv4Data.ip;
-          }
-        } catch (error) {
-          console.log('IPv4 fallback failed, using original IP');
+    const sources = [
+      { url: 'https://api.ip.sb/geoip', parser: this.parseIpSb.bind(this) },
+      { url: 'https://api.geojs.io/geolocation/v1/ip', parser: this.parseGeojs.bind(this) },
+      { url: 'https://ipapi.co/json/', parser: this.parseIpapiCo.bind(this) },
+      { url: 'https://ipwhois.io/api/json/ip', parser: this.parseIpwhois.bind(this) }
+    ];
+
+    let lastError: unknown;
+    for (const source of sources) {
+      try {
+        const data = await this.fetchJsonWithTimeout<Record<string, any>>(source.url, 6000);
+        const result = source.parser(data);
+        
+        if (result.ip !== 'Unknown' && result.location !== 'Unknown location') {
+          return result;
         }
+      } catch (error) {
+        lastError = error;
+        continue;
       }
-      
-      return {
-        ip: ipAddress,
-        location: `${data.city}, ${data.region}`,
-        country: data.country_name,
-        isp: data.org || 'Unknown ISP'
-      };
-    } catch (error) {
-      // Quick fallback
-      return {
-        ip: 'Unknown',
-        location: 'Saudi Arabia',
-        country: 'Saudi Arabia',
-        isp: 'Unknown ISP'
-      };
     }
+
+    console.warn('Could not fetch server info from geolocation APIs.', lastError);
+    return {
+      ip: 'Unknown',
+      location: 'Unknown location',
+      country: 'Unknown',
+      isp: 'Unknown ISP'
+    };
+  }
+
+  private parseIpSb(data: Record<string, any>): ServerInfo {
+    const ip = data.ip || 'Unknown';
+    const city = data.city || '';
+    const region = data.region || '';
+    const country = data.country || '';
+    const isp = data.organization || data.isp || 'Unknown ISP';
+    
+    const location = this.buildLocation(city, region, country);
+    
+    return {
+      ip,
+      location,
+      country,
+      isp
+    };
+  }
+
+  private parseGeojs(data: Record<string, any>): ServerInfo {
+    const ip = data.ip || 'Unknown';
+    const city = data.city || '';
+    const region = data.region || '';
+    const country = data.country_name || data.country || '';
+    const isp = data.organization || data.isp || 'Unknown ISP';
+    
+    const location = this.buildLocation(city, region, country);
+    
+    return {
+      ip,
+      location,
+      country,
+      isp
+    };
+  }
+
+  private parseIpapiCo(data: Record<string, any>): ServerInfo {
+    const ip = data.ip || 'Unknown';
+    const city = data.city || '';
+    const region = data.region || '';
+    const country = data.country_name || '';
+    const isp = data.org || 'Unknown ISP';
+    
+    const location = this.buildLocation(city, region, country);
+    
+    return {
+      ip,
+      location,
+      country,
+      isp
+    };
+  }
+
+  private parseIpwhois(data: Record<string, any>): ServerInfo {
+    const ip = data.ip || 'Unknown';
+    const city = data.city || '';
+    const region = data.region || '';
+    const country = data.country_name || '';
+    const isp = data.isp || data.connection?.isp || 'Unknown ISP';
+    
+    const location = this.buildLocation(city, region, country);
+    
+    return {
+      ip,
+      location,
+      country,
+      isp
+    };
   }
 
   async measurePing(attempts: number = 3): Promise<number> {

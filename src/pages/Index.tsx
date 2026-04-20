@@ -1,6 +1,7 @@
 
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SpeedTestWidget } from '@/components/SpeedTestWidget';
 import { TestHistory } from '@/components/TestHistory';
@@ -21,6 +22,12 @@ const Index: React.FC<IndexProps> = ({ theme, setTheme }) => {
 
   const isRTL = i18n.language === 'ar';
 
+  const toggleLanguage = () => {
+    const nextLang = i18n.language === 'ar' ? 'en' : 'ar';
+    i18n.changeLanguage(nextLang);
+    localStorage.setItem('ksatest-language', nextLang);
+  };
+
   const handleTestComplete = (result: SpeedTestResult) => {
     // Refresh history when test completes
     setRefreshHistory(prev => prev + 1);
@@ -28,6 +35,11 @@ const Index: React.FC<IndexProps> = ({ theme, setTheme }) => {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800 transition-colors duration-300" dir={isRTL ? 'rtl' : 'ltr'}>
+      <div className="fixed left-4 top-4 z-50">
+        <Button variant="secondary" size="sm" onClick={toggleLanguage} aria-label={t('language')}>
+          {i18n.language === 'ar' ? 'EN' : 'عربي'}
+        </Button>
+      </div>
       <div className="container mx-auto px-4 py-8">
         {/* Header */}
         <div className="text-center mb-8">
