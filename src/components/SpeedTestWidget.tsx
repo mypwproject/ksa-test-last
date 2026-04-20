@@ -26,7 +26,7 @@ export const SpeedTestWidget: React.FC<SpeedTestWidgetProps> = ({ onTestComplete
   const { toast } = useToast();
   const [isRunning, setIsRunning] = useState(false);
   const [currentStep, setCurrentStep] = useState('');
-  const [fileSize, setFileSize] = useState('10240'); // 10MB default
+  const [fileSize, setFileSize] = useState('5120'); // 5MB default for faster tests
   const [results, setResults] = useState<SpeedTestResult | null>(null);
   const [partialResults, setPartialResults] = useState<PartialResults>({});
 
@@ -60,16 +60,14 @@ export const SpeedTestWidget: React.FC<SpeedTestWidgetProps> = ({ onTestComplete
     if (!navigator.onLine) {
       return false;
     }
-    
+
     try {
-      // Try to fetch a small resource to verify actual connectivity
-      const response = await fetch('https://www.google.com/favicon.ico', {
-        method: 'HEAD',
-        mode: 'no-cors',
+      const response = await fetch(`https://httpbin.org/get?cachebust=${Date.now()}`, {
+        method: 'GET',
         cache: 'no-cache',
         signal: AbortSignal.timeout(5000)
       });
-      return true;
+      return response.ok;
     } catch (error) {
       return false;
     }
@@ -107,7 +105,9 @@ export const SpeedTestWidget: React.FC<SpeedTestWidgetProps> = ({ onTestComplete
       console.error('Speed test failed:', error);
       toast({
         title: t('testFailed'),
-        description: t('testFailedDescription'),
+        description: error instanceof Error
+          ? error.message
+          : t('testFailedDescription'),
         variant: "destructive",
         duration: 5000,
       });

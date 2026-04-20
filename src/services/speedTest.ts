@@ -257,8 +257,8 @@ class SpeedTestService {
   }
 
   async measureUploadSpeed(fileSizeKB: number): Promise<number> {
-    // Use smaller upload size for speed (max 5MB)
-    const uploadSize = Math.min(fileSizeKB, 5120);
+    // Use smaller upload size for speed (max 1MB) and support slower connections
+    const uploadSize = Math.min(fileSizeKB, 1024);
     const testData = new ArrayBuffer(uploadSize * 1024);
     const view = new Uint8Array(testData);
     
@@ -266,33 +266,54 @@ class SpeedTestService {
     for (let i = 0; i < view.length; i++) {
       view[i] = i % 256;
     }
-    
+
+    const uploadEndpoints = [
+      'https://httpbin.org/post',
+      'https://postman-echo.com/post'
+    ];
+
+    const timeoutId = window.setTimeout(() => {
+      this.abortController?.abort();
+    }, 30000);
+
     try {
-      const startTime = performance.now();
-      
-      const response = await fetch('https://httpbin.org/post', {
-        method: 'POST',
-        body: testData,
-        headers: {
-          'Content-Type': 'application/octet-stream',
-        },
-        signal: this.abortController?.signal
-      });
-      
-      if (!response.ok) {
-        throw new Error('Upload failed');
+      for (const url of uploadEndpoints) {
+        try {
+          const startTime = performance.now();
+          const response = await fetch(url, {
+            method: 'POST',
+            body: testData,
+            headers: {
+              'Content-Type': 'application/octet-stream',
+            },
+            signal: this.abortController?.signal
+          });
+
+          if (!response.ok) {
+            throw new Error('Upload failed');
+          }
+
+          await response.text();
+          const endTime = performance.now();
+
+          const durationSeconds = (endTime - startTime) / 1000;
+          const speedMbps = (testData.byteLength * 8) / (durationSeconds * 1000000);
+
+          return Math.round(speedMbps * 100) / 100;
+        } catch (error) {
+          // Try the next endpoint before failing
+          continue;
+        }
       }
-      
-      await response.text();
-      const endTime = performance.now();
-      
-      const durationSeconds = (endTime - startTime) / 1000;
-      const speedMbps = (testData.byteLength * 8) / (durationSeconds * 1000000);
-      
-      return Math.round(speedMbps * 100) / 100;
-      
+
+      throw new Error('Upload failed on all endpoints');
     } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        throw new Error('Upload test timed out');
+      }
       throw new Error('Upload test failed');
+    } finally {
+      window.clearTimeout(timeoutId);
     }
   }
 
